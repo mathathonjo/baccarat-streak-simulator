@@ -33,7 +33,7 @@ BETS = [300]                       # 每注固定 300（影片用的）
 TAKE_PROFIT = 0.03         # 當天賺 3% 就收工
 STOP_LOSS = 0.07           # 當天虧 7% 就收工
 MAX_BETS_PER_DAY = 24      # 每天最多押幾注
-MAX_SHOES_PER_DAY = 10     # 每天最多打幾靴牌（這是我們加的假設，可以改成 1 試試看）
+MAX_SHOES_PER_DAY = 10     # 每天最多打幾靴牌（可以改成 1 試試看）
 
 MIN_JUMPS = 6              # 最少要幾行單跳（每行只有 1 個圈）
 NEED_CLUSTER = True        # 前面要不要先有一堆「群集」
