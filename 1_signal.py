@@ -160,8 +160,8 @@ def main():
                 columns.append(1)
             last = result
 
-    if not signals:
-        print("沒有出現任何訊號。請增加 SHOES，或減少 MIN_JUMPS。")
+    if signals < 30:
+        print(f"只出現 {signals} 次訊號，太少了，看不出準不準。請增加 SHOES，或減少 MIN_JUMPS。")
         return
     rate = repeats / signals
     margin = 1 / math.sqrt(signals)              # 95% 的誤差範圍

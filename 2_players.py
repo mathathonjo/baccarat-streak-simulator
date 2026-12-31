@@ -3,7 +3,7 @@
 
 先安裝套件（只要做一次）：
 
-    pip install numpy numba
+    python -m pip install numpy numba
 
 再執行：
 
@@ -25,7 +25,7 @@ if hasattr(sys.stdout, "reconfigure"):
 # ───────────── 可以自己改的設定 ─────────────
 PLAYERS = 2_000            # 幾個玩家（也可以寫在指令後面）
 DAYS = 66                  # 每人打幾天
-BANKROLL = 25_000          # 每人本金
+BANKROLL = 25_000          # 每人本金。改了這個，下面的注碼也要一起改（他教的是本金的 1/83）
 
 BETS = [300]                       # 每注固定 300（影片用的）
 #BETS = [100, 215, 440, 890]       # 想試「輸了就加碼」，刪掉這行最前面的 # 號
@@ -38,11 +38,14 @@ MAX_SHOES_PER_DAY = 10     # 每天最多打幾靴牌（這是我們加的假設
 MIN_JUMPS = 6              # 最少要幾行單跳（每行只有 1 個圈）
 NEED_CLUSTER = True        # 前面要不要先有一堆「群集」
 MAX_FOLLOW = 12            # 出現訊號後最多跟幾局
-STOP_AFTER_LOSSES = 2      # 連輸幾注就停手，等下一個訊號
+STOP_AFTER_LOSSES = 2      # 連輸幾注就停手，等下一個訊號（加碼版會從下一層接著押）
+
+RUN = 0                    # 換一批牌：改成 1、2、3……最多 80。0 是影片用的那一批
 # ──────────────────────────────────────────
 
-# 影片用的亂數種子。規則和玩家人數不變，就會得到跟影片一模一樣的數字。
-SEED = 202_612_170 if len(BETS) == 1 else 209_212_171
+# 影片用的亂數種子。RUN = 0 而且規則不變，就會得到跟影片一模一樣的數字。
+# 每個玩家的每一天各用一個連續的種子，所以換一批牌要跳很遠，才不會重複用到同樣的牌。
+SEED = (202_612_170 if len(BETS) == 1 else 209_212_171) + RUN * 50_000_000
 
 
 @njit(cache=True)
@@ -172,11 +175,20 @@ def play(first, count, days, seed, bankroll, bets, target, stop, max_bets, max_s
 
 
 def main():
-    players = int(sys.argv[1].replace(",", "")) if len(sys.argv) > 1 else PLAYERS
+    try:
+        players = int(sys.argv[1].replace(",", "")) if len(sys.argv) > 1 else PLAYERS
+    except ValueError:
+        players = 0
+    if players < 1:
+        sys.exit("玩家人數要是 1 以上的整數，例如：python 2_players.py 2000")
+    if not 0 <= RUN <= 80 or players * DAYS > 50_000_000:
+        sys.exit("RUN 要在 0 到 80 之間，而且玩家人數 × 天數不能超過 5,000 萬。")
     bank = float(BANKROLL)
     args = (DAYS, SEED, bank, np.array(BETS, float), round(bank * TAKE_PROFIT, 6), round(bank * STOP_LOSS, 6),
             MAX_BETS_PER_DAY, MAX_SHOES_PER_DAY, MIN_JUMPS, NEED_CLUSTER, MAX_FOLLOW, STOP_AFTER_LOSSES)
     print(f"\n{players:,} 個玩家，每人打 {DAYS} 天，注碼 {BETS}。第一次執行要多等約半分鐘準備。\n")
+    if BETS[0] > bank * 0.02:
+        print(f"注意：第一注 {BETS[0]} 是本金的 {BETS[0] / bank:.1%}，比他教的 1/83（1.2%）大很多，結果不能跟影片比。\n")
     t0 = time.time()
     parts, step = [], max(200, players // 20)
     for first in range(0, players, step):
@@ -190,7 +202,7 @@ def main():
     print("\n\n" + "─" * 46)
     print(f"總共發了　　　　：{hands.sum():,} 局牌")
     print(f"平均每天押　　　：{n_bets.sum() / players / DAYS:.1f} 注")
-    print(f"平均達標　　　　：{DAYS} 天裡有 {hit.mean():.1f} 天賺到 {TAKE_PROFIT:.0%}")
+    print(f"平均達標　　　　：{DAYS} 天裡有 {hit.mean():.1f} 天賺到 {TAKE_PROFIT * 100:g}%")
     print(f"站在正中間的人　：{bank:,.0f} → {median:,.0f}（{median - bank:+,.0f}）")
     print(f"虧錢的人　　　　：{(final < bank).mean():.1%}")
     print(f"沒有虧的人　　　：{(final >= bank).mean():.1%}")
@@ -199,12 +211,11 @@ def main():
     print(f"翻到這個倍數的人：{int((final >= goal).sum())} 個")
     print("─" * 46)
     print("\n最後剩多少錢（每一格代表約 1% 的玩家）：")
-    edges = [0, .4, .6, .8, 1, 1.2, 1.4, 2, goal / bank, float("inf")]
-    if edges == sorted(edges):
-        for lo, hi in zip(edges, edges[1:]):
-            share = ((final >= lo * bank) & (final < hi * bank)).mean()
-            name = f"{lo * bank:>9,.0f} 以上　　　　" if hi == float("inf") else f"{lo * bank:>9,.0f} 到 {hi * bank:>9,.0f}"
-            print(f"{name}｜{'█' * round(share * 100)} {share:.1%}")
+    edges = sorted({0, .4, .6, .8, 1, 1.2, 1.4, 2, goal / bank, float("inf")})
+    for lo, hi in zip(edges, edges[1:]):
+        share = ((final >= lo * bank) & (final < hi * bank)).mean()
+        name = f"{lo * bank:>9,.0f} 以上　　　　" if hi == float("inf") else f"{lo * bank:>9,.0f} 到 {hi * bank:>9,.0f}"
+        print(f"{name}｜{'█' * round(share * 100)} {share:.1%}")
     with open("my_result.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["玩家", "最後本金", "達標天數", "押了幾注", "發了幾局牌"])

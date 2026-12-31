@@ -1,5 +1,6 @@
 """
-影片裡「一千六百萬次」的結果。不用重跑，直接看存檔 counters.npz：
+影片裡「一千六百萬次」的結果。不用重跑，直接看存檔 counters.npz
+（要先安裝套件：python -m pip install numpy numba）：
 
     python show_result.py
 
